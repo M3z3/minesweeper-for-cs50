@@ -2,6 +2,135 @@ import itertools
 import random
 
 
+class Sentence():
+    # ... keep your __init__, __eq__, __str__ as-is ...
+
+    def known_mines(self):
+        """
+        Returns the set of all cells in self.cells known to be mines.
+        """
+        if len(self.cells) == self.count and self.count > 0:
+            return set(self.cells)
+        return set()
+
+    def known_safes(self):
+        """
+        Returns the set of all cells in self.cells known to be safe.
+        """
+        if self.count == 0:
+            return set(self.cells)
+        return set()
+
+    def mark_mine(self, cell):
+        """
+        Updates internal knowledge representation given the fact that
+        a cell is known to be a mine.
+        """
+        if cell in self.cells:
+            self.cells.remove(cell)
+            self.count -= 1
+
+    def mark_safe(self, cell):
+        """
+        Updates internal knowledge representation given the fact that
+        a cell is known to be safe.
+        """
+        if cell in self.cells:
+            self.cells.remove(cell)
+
+
+class MinesweeperAI():
+    # ... keep __init__, mark_mine, mark_safe as-is ...
+
+    def add_knowledge(self, cell, count):
+        # 1) mark the cell as a move that has been made
+        self.moves_made.add(cell)
+
+        # 2) mark the cell as safe
+        self.mark_safe(cell)
+
+        # 3) determine neighbors
+        neighbors = set()
+        i, j = cell
+        for di in range(-1, 2):
+            for dj in range(-1, 2):
+                if (di, dj) == (0, 0):
+                    continue
+                ni, nj = i + di, j + dj
+                if 0 <= ni < self.height and 0 <= nj < self.width:
+                    if (ni, nj) not in self.safes and (ni, nj) not in self.mines:
+                        neighbors.add((ni, nj))
+                    elif (ni, nj) in self.mines:
+                        count -= 1
+
+        # 4) add the new sentence
+        new_sentence = Sentence(neighbors, count)
+        if new_sentence not in self.knowledge and len(new_sentence.cells) > 0:
+            self.knowledge.append(new_sentence)
+
+        # 5) loop to infer more information
+        changed = True
+        while changed:
+            changed = False
+            safes = set()
+            mines = set()
+
+            for sentence in self.knowledge:
+                safes |= sentence.known_safes()
+                mines |= sentence.known_mines()
+
+            if safes:
+                changed = True
+                for s in safes:
+                    self.mark_safe(s)
+            if mines:
+                changed = True
+                for m in mines:
+                    self.mark_mine(m)
+
+            # Remove empty sentences
+            self.knowledge = [s for s in self.knowledge if len(s.cells) > 0]
+
+            # Check for new inferences from subset relationships
+            new_inferences = []
+            for s1 in self.knowledge:
+                for s2 in self.knowledge:
+                    if s1 != s2 and s1.cells.issubset(s2.cells):
+                        diff_cells = s2.cells - s1.cells
+                        diff_count = s2.count - s1.count
+                        new_sentence = Sentence(diff_cells, diff_count)
+                        if new_sentence not in self.knowledge and len(diff_cells) > 0:
+                            new_inferences.append(new_sentence)
+
+            if new_inferences:
+                changed = True
+                self.knowledge.extend(new_inferences)
+
+    def make_safe_move(self):
+        """
+        Returns a safe cell to choose on the Minesweeper board.
+        """
+        for move in self.safes:
+            if move not in self.moves_made:
+                return move
+        return None
+
+    def make_random_move(self):
+        """
+        Returns a random move that is not known to be a mine
+        and has not already been chosen.
+        """
+        choices = [
+            (i, j)
+            for i in range(self.height)
+            for j in range(self.width)
+            if (i, j) not in self.moves_made and (i, j) not in self.mines
+        ]
+        if choices:
+            return random.choice(choices)
+        return None
+
+
 class Minesweeper():
     """
     Minesweeper game representation
